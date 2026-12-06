@@ -2,17 +2,16 @@ import React, { useState, useEffect } from "react";
 
 import { Article, ArticleItem } from "./components/articles";
 
-const parseJSON = (response: any) => {
-  return new Promise((resolve) =>
-    response.json().then((data: any) =>
-      resolve({
-        status: response.status,
-        ok: response.ok,
-        data,
-      })
-    )
-  );
-};
+const parseJSON = (response: any) =>
+  response
+    .json()
+    // Non-JSON bodies (proxy error pages, HTML 5xx) must still settle the promise.
+    .catch(() => null)
+    .then((data: any) => ({
+      status: response.status,
+      ok: response.ok && data !== null,
+      data: data ?? {},
+    }));
 
 const request = (url: string, options: any) => {
   //https://github.com/github/fetch/issues/203#issuecomment-266034180
