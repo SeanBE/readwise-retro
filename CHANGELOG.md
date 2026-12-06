@@ -10,6 +10,7 @@
 - Readwise errors are surfaced to the UI as readable messages, including rate limiting (429), invalid tokens and network failures. Archive failures now report an error instead of an empty response.
 - Removed the leftover Pocket `X-Accept` header and added request timeouts.
 - Dropped Docker Hub references; the image is now built locally.
+- Fixed the UI hanging on "Loading..." when the API returned a non-JSON response (e.g. a proxy error page); it now shows the blocking error with Retry.
 
 ## 2026-02-22
 
