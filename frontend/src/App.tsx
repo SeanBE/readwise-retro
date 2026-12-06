@@ -71,7 +71,7 @@ const App: React.FC = () => {
     setIsFetching(true);
     return request("/api/articles", {})
       .then((res: any) => {
-        const { articles }: { articles: Article[] } = res.data;
+        const articles: Article[] = res.data.articles ?? [];
         if (articles && articles.length === 0) {
           setErrorMessage("No more articles.");
         }
