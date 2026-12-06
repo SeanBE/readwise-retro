@@ -5,15 +5,23 @@ Powered by a Python service using Bottle and a Typescript React frontend. PRs an
 
 ## Running
 
-Build the image and run it with your [Readwise access token](https://readwise.io/access_token):
+Create a `.env` file with your [Readwise access token](https://readwise.io/access_token):
+
+```shell
+echo "READWISE_TOKEN=<your token>" > .env
+make deploy   # build the image and (re)start the container
+```
+
+Then open http://localhost:3210. The container restarts automatically unless you stop it. Other targets: `make logs`, `make status`, `make stop`, `make help`.
+
+<details><summary>Without make</summary>
 
 ```shell
 docker build -t readwise-retro .
-docker run -d --restart unless-stopped -p 127.0.0.1:3210:8080 \
-  --env READWISE_TOKEN=<your token> --name readwise-retro readwise-retro
+docker run -d --name readwise-retro --restart unless-stopped \
+  -p 127.0.0.1:3210:8080 --env-file .env readwise-retro
 ```
-
-Then open http://localhost:3210. The container reports its health via `docker ps` (backed by `/api/health`).
+</details>
 
 ## Development
 
