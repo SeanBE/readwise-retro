@@ -22,12 +22,23 @@ session = requests.Session()
 session.headers.update({"Authorization": f"Token {READWISE_TOKEN}"})
 
 
-class JSONErrorBottle(bottle.Bottle):
-    """Bottle app whose errors are returned as {"message": ...} JSON."""
+class App(bottle.Bottle):
+    """Bottle app that returns {"message": ...} JSON errors for /api/* requests."""
 
     def default_error_handler(self, res):
+        if not bottle.request.path.startswith("/api/"):
+            return super().default_error_handler(res)
         bottle.response.content_type = "application/json"
         return json.dumps({"message": res.body})
+
+
+app = App()
+
+
+@app.hook("after_request")
+def log_request():
+    req, res = bottle.request, bottle.response
+    logger.info("%s %s (%s)", req.method, req.fullpath, res.status)
 
 
 def readwise(method, path, **kwargs):
@@ -38,39 +49,43 @@ def readwise(method, path, **kwargs):
         logger.warning("Readwise request failed: %s", exc)
         raise bottle.HTTPError(502, "Could not reach Readwise. Try again in a moment.")
 
+    if rv.ok:
+        return rv
+
+    logger.warning("Readwise %s %s -> %s: %s", method, path, rv.status_code, rv.text[:500])
     if rv.status_code == 429:
-        retry_after = rv.headers.get("Retry-After", "a few")
-        raise bottle.HTTPError(429, f"Readwise rate limit hit. Try again in {retry_after} seconds.")
-    if rv.status_code in (401, 403):
-        raise bottle.HTTPError(rv.status_code, "Readwise rejected the token. Check READWISE_TOKEN.")
-    if not rv.ok:
-        logger.warning("Readwise %s %s -> %s: %s", method, path, rv.status_code, rv.text[:500])
-        raise bottle.HTTPError(rv.status_code, f"Readwise returned an error ({rv.status_code}).")
-    return rv
+        # Retry-After may also be an HTTP-date; only quote it when it's a number of seconds.
+        retry_after = rv.headers.get("Retry-After", "").strip()
+        wait = f"in {retry_after} seconds" if retry_after.isdigit() else "in a minute"
+        raise bottle.HTTPError(429, f"Readwise rate limit hit. Try again {wait}.")
+    if rv.status_code == 401:
+        raise bottle.HTTPError(401, "Readwise rejected the token. Check READWISE_TOKEN.")
+    if rv.status_code == 403:
+        raise bottle.HTTPError(403, "Readwise denied access to this request (403).")
+    if rv.status_code == 404:
+        raise bottle.HTTPError(404, "Not found in Readwise.")
+    # Anything else is an upstream failure, not a problem with this app's routes.
+    raise bottle.HTTPError(502, f"Readwise returned an error ({rv.status_code}).")
 
 
-app = bottle.Bottle()
-api = JSONErrorBottle()
-
-
-@app.hook("after_request")
-def log_request():
-    req, res = bottle.request, bottle.response
-    logger.info("%s %s (%s)", req.method, req.fullpath, res.status)
-
-
-@api.get("/health")
+@app.get("/api/health")
 def health():
     return {"status": "ok"}
 
 
-@api.delete("/articles/<article_id>")
+@app.delete("/api/articles/<article_id:re:[A-Za-z0-9_-]+>")
 def archive_article(article_id):
-    readwise("PATCH", f"/update/{article_id}/", json={"location": "archive"})
+    try:
+        readwise("PATCH", f"/update/{article_id}/", json={"location": "archive"})
+    except bottle.HTTPError as err:
+        if err.status_code != 404:
+            raise
+        # Already archived or deleted in another client: it's out of the inbox either way.
+        logger.info("Article %s not found in Readwise; treating as archived", article_id)
     return {}
 
 
-@api.get("/articles")
+@app.get("/api/articles")
 def get_articles():
     # Only the first page (up to 100 items) is fetched on purpose: the UI shows a
     # handful of links, and the list endpoint is rate limited to 20 requests/min.
@@ -80,19 +95,18 @@ def get_articles():
     except (ValueError, KeyError, TypeError):
         raise bottle.HTTPError(502, "Unexpected response from Readwise.")
 
-    return {"articles": [
-        {
+    articles = []
+    for obj in items:
+        if not isinstance(obj, dict) or not obj.get("id") or not obj.get("source_url"):
+            logger.warning("Skipping malformed Readwise item: %r", obj)
+            continue
+        articles.append({
             "id": obj["id"],
             "url": obj["source_url"],
-            "title": obj["title"] or obj["source_url"],
+            "title": obj.get("title") or obj["source_url"],
             "excerpt": "",
-        }
-        for obj in items
-    ]}
-
-
-# Mount the API before the catch-all static route so /api/* is never served as a file.
-app.mount("/api", api)
+        })
+    return {"articles": articles}
 
 
 @app.get("/")

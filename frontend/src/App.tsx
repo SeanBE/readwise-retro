@@ -3,15 +3,24 @@ import React, { useState, useEffect } from "react";
 import { Article, ArticleItem } from "./components/articles";
 
 const parseJSON = (response: any) =>
-  response
-    .json()
-    // Non-JSON bodies (proxy error pages, HTML 5xx) must still settle the promise.
-    .catch(() => null)
-    .then((data: any) => ({
+  response.text().then((text: string) => {
+    // Empty bodies (e.g. 204) are fine; non-JSON bodies (proxy error pages,
+    // HTML 5xx) are treated as failures instead of leaving the promise hanging.
+    let data: any = {};
+    let parsed = true;
+    if (text.trim()) {
+      try {
+        data = JSON.parse(text);
+      } catch {
+        parsed = false;
+      }
+    }
+    return {
       status: response.status,
-      ok: response.ok && data !== null,
+      ok: response.ok && parsed,
       data: data ?? {},
-    }));
+    };
+  });
 
 const request = (url: string, options: any) => {
   //https://github.com/github/fetch/issues/203#issuecomment-266034180
