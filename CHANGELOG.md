@@ -11,6 +11,11 @@
 - Removed the leftover Pocket `X-Accept` header and added request timeouts.
 - Dropped Docker Hub references; the image is now built locally.
 - Fixed the UI hanging on "Loading..." when the API returned a non-JSON response (e.g. a proxy error page); it now shows the blocking error with Retry.
+- Article IDs are validated before being sent to Readwise.
+- Archiving an article that Readwise no longer has (already archived or deleted elsewhere) is treated as success.
+- Clearer error messages: 403 no longer blames the token, other upstream failures return 502, and a `Retry-After` date no longer produces "Try again in <date> seconds".
+- Malformed Readwise items are skipped instead of failing the whole list.
+- Replaced the deprecated Bottle sub-app mount with a single app that returns JSON errors under `/api/`.
 
 ## 2026-02-22
 
