@@ -4,12 +4,11 @@ export interface Article {
   id: string;
   title: string;
   url: string;
-  excerpt: string;
 }
 
 interface ArticleRowProps {
   article: Article;
-  handleClick: (_: any) => void;
+  handleClick: (id: string) => void;
 }
 
 export const ArticleItem = ({ article, handleClick }: ArticleRowProps) => {

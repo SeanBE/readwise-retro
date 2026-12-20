@@ -1,12 +1,29 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 
 import { Article, ArticleItem } from "./components/articles";
 
-const parseJSON = (response: any) =>
+interface ApiBody {
+  message?: string;
+  articles?: Article[];
+}
+
+interface ApiResponse {
+  status: number;
+  ok: boolean;
+  data: ApiBody;
+}
+
+interface ApiError {
+  ok: false;
+  status: number | null;
+  message?: string;
+}
+
+const parseJSON = (response: Response): Promise<ApiResponse> =>
   response.text().then((text: string) => {
     // Empty bodies (e.g. 204) are fine; non-JSON bodies (proxy error pages,
     // HTML 5xx) are treated as failures instead of leaving the promise hanging.
-    let data: any = {};
+    let data: ApiBody = {};
     let parsed = true;
     if (text.trim()) {
       try {
@@ -22,62 +39,60 @@ const parseJSON = (response: any) =>
     };
   });
 
-const request = (url: string, options: any) => {
+const request = (url: string, options: RequestInit) => {
   //https://github.com/github/fetch/issues/203#issuecomment-266034180
-  return new Promise((resolve, reject) => {
+  return new Promise<ApiResponse>((resolve, reject) => {
     return fetch(url, options)
       .then(parseJSON)
-      .then((res: any) => {
+      .then((res) => {
         if (res.ok) {
           return resolve(res);
         }
-        return reject({
+        const err: ApiError = {
           ok: false,
           status: res.status,
           message: res.data.message,
-        });
+        };
+        return reject(err);
       })
-      .catch((error) =>
-        reject({
+      .catch((error: Error) => {
+        const err: ApiError = {
           ok: false,
           status: null,
           message: error.message,
-        })
-      );
+        };
+        reject(err);
+      });
   });
 };
 
 const App: React.FC = () => {
-  const [allArticles, setArticles]: [Article[], Function] = useState([]);
-  const [isFetching, setIsFetching]: [boolean, Function] = useState(false);
-  const [errorMessage, setErrorMessage]: [string, Function] = useState("");
+  const [allArticles, setArticles] = useState<Article[]>([]);
+  const [isFetching, setIsFetching] = useState<boolean>(false);
+  const [errorMessage, setErrorMessage] = useState<string>("");
   const [isError, setIsError] = useState(false);
 
-  const setError = (msg: string) => {
+  const setError = useCallback((msg: string) => {
     setErrorMessage(msg);
     setIsError(true);
-  };
-  const clearError = () => {
+  }, []);
+  const clearError = useCallback(() => {
     setErrorMessage("");
     setIsError(false);
-  };
-
-  useEffect(() => {
-    fetchArticles();
   }, []);
 
-  const fetchArticles = () => {
+  const fetchArticles = useCallback(() => {
     clearError();
     setIsFetching(true);
     return request("/api/articles", {})
-      .then((res: any) => {
+      .then((res) => {
         const articles: Article[] = res.data.articles ?? [];
         if (articles && articles.length === 0) {
           setErrorMessage("No more articles.");
         }
-        setArticles((existing: Article[]) => articles);
+        setArticles(articles);
       })
-      .catch((error) => {
+      .catch((error: ApiError | undefined) => {
         const { status, message } = error || {};
         const effectiveMessage =
           message ||
@@ -87,8 +102,11 @@ const App: React.FC = () => {
         setError(effectiveMessage);
       })
       .then(() => setIsFetching(false));
-  };
+  }, [clearError, setError]);
 
+  useEffect(() => {
+    fetchArticles();
+  }, [fetchArticles]);
 
   const handleClick = (id: string) => {
     const article = allArticles.find((a) => a.id === id);
@@ -96,18 +114,20 @@ const App: React.FC = () => {
     if (allArticles.length === 1) {
       setErrorMessage("No more articles.");
     }
-    request(`/api/articles/${id}`, { method: "DELETE" }).catch((error) => {
-      const { status, message } = error || {};
-      const effectiveMessage =
-        message ||
-        (status
-          ? `Failed to archive article (status ${status}).`
-          : "Failed to archive article. Check API.");
-      if (article) {
-        setArticles((existing: Article[]) => [article, ...existing]);
-      }
-      setError(effectiveMessage);
-    });
+    request(`/api/articles/${id}`, { method: "DELETE" }).catch(
+      (error: ApiError | undefined) => {
+        const { status, message } = error || {};
+        const effectiveMessage =
+          message ||
+          (status
+            ? `Failed to archive article (status ${status}).`
+            : "Failed to archive article. Check API.");
+        if (article) {
+          setArticles((existing: Article[]) => [article, ...existing]);
+        }
+        setError(effectiveMessage);
+      },
+    );
   };
 
   const handleRetry = () => {
