@@ -25,9 +25,14 @@ docker run -d --name readwise-retro --restart unless-stopped \
 
 ## Development
 
+Development runs against `dev/fake_readwise.py`, an in-memory fake of the Readwise API, so
+clicking around never archives anything in your real inbox. Needs [just](https://just.systems),
+[uv](https://docs.astral.sh/uv/) and Node.
+
 ```shell
-READWISE_TOKEN=<your token> python api.py   # API on :8080
-cd frontend && npm install && npm run dev  # Vite dev server, proxies /api to :8080
+just dev                      # fake Readwise + API + Vite on http://localhost:5173
+just dev scenario=rate-limit  # or: empty, html-500, unauthorized, archive-404, timeout, malformed-items
+just check                    # lint, typecheck, tests and build, same as CI
 ```
 
 ![alt text](docs/preview.png "Readwise Retro UI Preview")

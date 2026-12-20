@@ -7,22 +7,21 @@ import bottle
 import requests
 
 FRONTEND_DIST_DIR = "./frontend/dist"
-READWISE_API = "https://readwise.io/api/v3"
-REQUEST_TIMEOUT = 15  # seconds
+# Overridable so dev and tests can point at dev/fake_readwise.py instead of the real inbox.
+READWISE_API = os.environ.get("READWISE_API", "https://readwise.io/api/v3").rstrip("/")
+REQUEST_TIMEOUT = float(os.environ.get("READWISE_TIMEOUT", "15"))  # seconds
 PORT = int(os.environ.get("PORT", "8080"))
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
 
+# Missing token is checked in __main__ rather than here so importing the module (tests) has no
+# side effects; without it every Readwise call fails with 401.
 READWISE_TOKEN = os.environ.get("READWISE_TOKEN", "").strip()
-if not READWISE_TOKEN:
-    sys.exit(
-        "READWISE_TOKEN is not set. Get one at https://readwise.io/access_token"
-        " and pass it with --env READWISE_TOKEN=..."
-    )
 
 session = requests.Session()
-session.headers.update({"Authorization": f"Token {READWISE_TOKEN}"})
+if READWISE_TOKEN:
+    session.headers.update({"Authorization": f"Token {READWISE_TOKEN}"})
 
 
 class App(bottle.Bottle):
@@ -120,4 +119,10 @@ def serve_static(filename="index.html"):
 
 
 if __name__ == "__main__":
+    if not READWISE_TOKEN:
+        sys.exit(
+            "READWISE_TOKEN is not set. Get one at https://readwise.io/access_token"
+            " and pass it with --env READWISE_TOKEN=..."
+        )
+    logger.info("Using Readwise API at %s", READWISE_API)
     app.run(host="0.0.0.0", port=PORT, server="cheroot", quiet=False)
