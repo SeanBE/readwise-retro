@@ -10,7 +10,8 @@ dns.setDefaultResultOrder("ipv4first");
 export default defineConfig({
   server: {
     proxy: {
-      "/api": "http://localhost:8080",
+      // `just dev` sets API_PORT so parallel worktrees don't proxy to each other's API.
+      "/api": `http://localhost:${process.env.API_PORT ?? "8080"}`,
     },
   },
   plugins: [react()],
