@@ -16,7 +16,10 @@ logger = logging.getLogger(__name__)
 
 READWISE_TOKEN = os.environ.get("READWISE_TOKEN", "").strip()
 if not READWISE_TOKEN:
-    sys.exit("READWISE_TOKEN is not set. Get one at https://readwise.io/access_token and pass it with --env READWISE_TOKEN=...")
+    sys.exit(
+        "READWISE_TOKEN is not set. Get one at https://readwise.io/access_token"
+        " and pass it with --env READWISE_TOKEN=..."
+    )
 
 session = requests.Session()
 session.headers.update({"Authorization": f"Token {READWISE_TOKEN}"})
@@ -47,7 +50,7 @@ def readwise(method, path, **kwargs):
         rv = session.request(method, f"{READWISE_API}{path}", timeout=REQUEST_TIMEOUT, **kwargs)
     except requests.RequestException as exc:
         logger.warning("Readwise request failed: %s", exc)
-        raise bottle.HTTPError(502, "Could not reach Readwise. Try again in a moment.")
+        raise bottle.HTTPError(502, "Could not reach Readwise. Try again in a moment.") from exc
 
     if rv.ok:
         return rv
@@ -92,20 +95,21 @@ def get_articles():
     rv = readwise("GET", "/list/", params={"location": "new"})
     try:
         items = list(rv.json()["results"])
-    except (ValueError, KeyError, TypeError):
-        raise bottle.HTTPError(502, "Unexpected response from Readwise.")
+    except (ValueError, KeyError, TypeError) as exc:
+        raise bottle.HTTPError(502, "Unexpected response from Readwise.") from exc
 
     articles = []
     for obj in items:
         if not isinstance(obj, dict) or not obj.get("id") or not obj.get("source_url"):
             logger.warning("Skipping malformed Readwise item: %r", obj)
             continue
-        articles.append({
-            "id": obj["id"],
-            "url": obj["source_url"],
-            "title": obj.get("title") or obj["source_url"],
-            "excerpt": "",
-        })
+        articles.append(
+            {
+                "id": obj["id"],
+                "url": obj["source_url"],
+                "title": obj.get("title") or obj["source_url"],
+            }
+        )
     return {"articles": articles}
 
 

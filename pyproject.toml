@@ -1,0 +1,7 @@
+# Tool config only; runtime deps stay in requirements.txt (installed by the Dockerfile).
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "B", "UP", "I"]
