@@ -1,12 +1,14 @@
 import io
 import json
 import os
+import socket
 import subprocess
 import sys
 import threading
 from pathlib import Path
 from wsgiref.util import setup_testing_defaults
 
+import ports
 import pytest
 from fake_readwise import SCENARIOS, FakeReadwise
 
@@ -135,3 +137,33 @@ def test_running_without_token_fails_fast():
     proc = run_api(args=["api.py"])
     assert proc.returncode == 1
     assert "READWISE_TOKEN is not set" in proc.stderr
+
+
+@pytest.fixture
+def listener():
+    """A port held by something else, like another worktree's Vite on 127.0.0.1."""
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        s.listen()
+        yield s.getsockname()[1]
+
+
+def test_ports_keep_free_default():
+    port = ports.free_port([])
+    assert ports.pick([(port, None)]) == [port]
+
+
+def test_ports_replace_busy_default(listener):
+    [chosen] = ports.pick([(listener, None)])
+    assert chosen != listener
+    assert not ports.is_busy(chosen)
+
+
+def test_ports_never_hand_out_the_same_port_twice(listener):
+    a, b = ports.pick([(listener, None), (listener, None)])
+    assert len({a, b, listener}) == 3
+
+
+def test_ports_explicit_busy_port_is_an_error(listener):
+    with pytest.raises(SystemExit, match=f"port {listener} is already in use"):
+        ports.pick([(8080, listener)])
