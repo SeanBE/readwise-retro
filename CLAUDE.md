@@ -3,7 +3,7 @@
 - Run locally: `just dev scenario=ok`; it prints the UI URL (5173, or a free port if that's busy). It starts `dev/fake_readwise.py`, `api.py` and Vite.
   Scenarios: ok, empty, html-500, rate-limit, unauthorized, archive-404, timeout, malformed-items. Backend only: `just api scenario=X`.
   Busy default ports are swapped for free ones; `just api_port=N dev ...` requires a specific port.
-- Before committing: `just check` (ruff, eslint, prettier, tsc, pytest, vite build; CI runs the same).
+- Before committing: `just check` (ruff, eslint, prettier, tsc, pytest, vitest, vite build; CI runs the same).
 - Never use the real READWISE_TOKEN or the real Readwise API in development: opening an article archives it for real. Don't read `.env`.
 - Deploying the container: `make deploy` (see README).
 

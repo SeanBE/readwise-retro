@@ -8,10 +8,13 @@ fake_port := ""
 python := "3.14"
 
 # Run every check CI runs
-check: lint typecheck test build
+check: lint typecheck test test-frontend build
 
 test *args:
     uvx --python {{python}} --with-requirements requirements-dev.txt pytest {{args}}
+
+test-frontend: _node_modules
+    cd frontend && npm test
 
 lint: _node_modules
     uvx ruff check .
