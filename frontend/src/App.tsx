@@ -68,7 +68,8 @@ const request = (url: string, options: RequestInit) => {
 
 const App: React.FC = () => {
   const [allArticles, setArticles] = useState<Article[]>([]);
-  const [isFetching, setIsFetching] = useState<boolean>(false);
+  // Starts true so the first paint shows "Loading..." rather than an empty inbox.
+  const [isFetching, setIsFetching] = useState<boolean>(true);
   const [errorMessage, setErrorMessage] = useState<string>("");
   const [isError, setIsError] = useState(false);
 
@@ -86,11 +87,7 @@ const App: React.FC = () => {
     setIsFetching(true);
     return request("/api/articles", {})
       .then((res) => {
-        const articles: Article[] = res.data.articles ?? [];
-        if (articles && articles.length === 0) {
-          setErrorMessage("No more articles.");
-        }
-        setArticles(articles);
+        setArticles(res.data.articles ?? []);
       })
       .catch((error: ApiError | undefined) => {
         const { status, message } = error || {};
@@ -111,9 +108,6 @@ const App: React.FC = () => {
   const handleClick = (id: string) => {
     const article = allArticles.find((a) => a.id === id);
     setArticles((existing: Article[]) => existing.filter((a) => a.id !== id));
-    if (allArticles.length === 1) {
-      setErrorMessage("No more articles.");
-    }
     request(`/api/articles/${id}`, { method: "DELETE" }).catch(
       (error: ApiError | undefined) => {
         const { status, message } = error || {};
@@ -162,8 +156,10 @@ const App: React.FC = () => {
                 handleClick={handleClick}
               />
             ))}
-            {errorMessage && (
-              <div className="text-orange-500 font-thin">{errorMessage}</div>
+            {/* Derived from state, not set in handleClick: two clicks in one tick
+                both see the same render's list, so neither would see it empty. */}
+            {allArticles.length === 0 && (
+              <div className="text-orange-500 font-thin">No more articles.</div>
             )}
           </>
         )}
