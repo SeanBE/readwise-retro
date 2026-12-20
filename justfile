@@ -1,9 +1,10 @@
 # Dev and CI tasks. Deploying the container is in the Makefile.
 
-# Ports are overridable for parallel worktrees: just api_port=8180 vite_port=5273 fake_port=8865 dev
-api_port := "8080"
-vite_port := "5173"
-fake_port := "8765"
+# Ports default to 8080 (api), 5173 (vite), 8765 (fake); a busy default is swapped for a free
+# port. Set one explicitly to require it: just api_port=8180 dev scenario=ok
+api_port := ""
+vite_port := ""
+fake_port := ""
 python := "3.14"
 
 # Run every check CI runs
@@ -37,35 +38,38 @@ _node_modules:
 dev scenario="ok": _node_modules
     #!/usr/bin/env bash
     set -euo pipefail
-    just _ports_free {{vite_port}} {{api_port}} {{fake_port}}
+    scenario="{{scenario}}"; scenario="${scenario#scenario=}"
+    ports=$(python3 dev/ports.py 8080={{api_port}} 5173={{vite_port}} 8765={{fake_port}})
+    read -r api vite fake <<<"$ports"
     trap 'kill $(jobs -p) 2>/dev/null' EXIT
-    just api_port={{api_port}} fake_port={{fake_port}} api {{scenario}} &
-    cd frontend && API_PORT={{api_port}} npx vite --port {{vite_port}} --strictPort
+    just api_port=$api fake_port=$fake api "$scenario" &
+    backend=$!
+    # Start Vite only once our API answers, so its /api proxy can't reach anything else.
+    until (exec 3<>/dev/tcp/127.0.0.1/$api) 2>/dev/null; do
+        kill -0 $backend 2>/dev/null || { echo "API failed to start" >&2; exit 1; }
+        sleep 0.2
+    done
+    echo
+    echo "==> readwise-retro dev (scenario=$scenario): http://127.0.0.1:$vite/"
+    echo "    api :$api  fake Readwise :$fake"
+    echo
+    cd frontend && API_PORT=$api npx vite --host 127.0.0.1 --port $vite --strictPort
 
 # Fake Readwise + api.py only (never the real Readwise or token)
 api scenario="ok":
     #!/usr/bin/env bash
     set -euo pipefail
     scenario="{{scenario}}"; scenario="${scenario#scenario=}"
-    just _ports_free {{api_port}} {{fake_port}}
+    ports=$(python3 dev/ports.py 8080={{api_port}} 8765={{fake_port}})
+    read -r api fake <<<"$ports"
     trap 'kill $(jobs -p) 2>/dev/null' EXIT
-    python3 dev/fake_readwise.py --scenario "$scenario" --port {{fake_port}} &
-    fake=$!
-    until (exec 3<>/dev/tcp/127.0.0.1/{{fake_port}}) 2>/dev/null; do
-        kill -0 $fake 2>/dev/null || { echo "fake Readwise failed to start" >&2; exit 1; }
+    python3 dev/fake_readwise.py --scenario "$scenario" --port $fake &
+    fake_pid=$!
+    until (exec 3<>/dev/tcp/127.0.0.1/$fake) 2>/dev/null; do
+        kill -0 $fake_pid 2>/dev/null || { echo "fake Readwise failed to start" >&2; exit 1; }
         sleep 0.1
     done
-    READWISE_API=http://127.0.0.1:{{fake_port}} READWISE_TOKEN=dev-fake-token READWISE_TIMEOUT=3 \
-        PORT={{api_port}} uv run --no-project --python {{python}} --with-requirements requirements.txt \
+    echo "==> api: http://127.0.0.1:$api/api/articles (fake Readwise :$fake, scenario=$scenario)"
+    READWISE_API=http://127.0.0.1:$fake READWISE_TOKEN=dev-fake-token READWISE_TIMEOUT=3 \
+        PORT=$api uv run --no-project --python {{python}} --with-requirements requirements.txt \
         python api.py
-
-# Refuse to start on a busy port: Vite's proxy would otherwise reach whatever already holds it
-_ports_free +ports:
-    #!/usr/bin/env bash
-    for p in {{ports}}; do
-        if (exec 3<>/dev/tcp/127.0.0.1/$p) 2>/dev/null; then
-            echo "port $p is already in use (another worktree's dev server?)." >&2
-            echo "Pick free ones: just api_port=8180 vite_port=5273 fake_port=8865 dev <scenario>" >&2
-            exit 1
-        fi
-    done
