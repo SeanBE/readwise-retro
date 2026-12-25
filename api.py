@@ -51,14 +51,16 @@ def readwise(method, path, **kwargs):
         logger.warning("Readwise request failed: %s", exc)
         raise bottle.HTTPError(502, "Could not reach Readwise. Try again in a moment.") from exc
 
-    if rv.ok:
+    # Not rv.ok, which is also true for 1xx and 3xx (e.g. a redirect without a Location).
+    if 200 <= rv.status_code < 300:
         return rv
 
     logger.warning("Readwise %s %s -> %s: %s", method, path, rv.status_code, rv.text[:500])
     if rv.status_code == 429:
         # Retry-After may also be an HTTP-date; only quote it when it's a number of seconds.
+        # isdecimal, because isdigit also accepts characters like "²".
         retry_after = rv.headers.get("Retry-After", "").strip()
-        wait = f"in {retry_after} seconds" if retry_after.isdigit() else "in a minute"
+        wait = f"in {retry_after} seconds" if retry_after.isdecimal() else "in a minute"
         raise bottle.HTTPError(429, f"Readwise rate limit hit. Try again {wait}.")
     if rv.status_code == 401:
         raise bottle.HTTPError(401, "Readwise rejected the token. Check READWISE_TOKEN.")
