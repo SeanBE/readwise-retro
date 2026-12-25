@@ -20,3 +20,11 @@ jobs:
       - run: just check
       # Starts and stops the whole dev loop; no browser download.
       - run: just evidence scenario=ok --no-browser
+
+  commit-subjects:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # origin/main and everything since
+      - run: python3 dev/commit_subjects.py --range origin/main..HEAD
