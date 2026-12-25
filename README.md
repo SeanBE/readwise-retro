@@ -30,6 +30,7 @@ clicking around never archives anything in your real inbox. Needs [just](https:/
 [uv](https://docs.astral.sh/uv/) and Node.
 
 ```shell
+just setup                    # once per clone: check commit subjects with a git hook
 just dev                      # fake Readwise + API + Vite; prints the URL (default :5173)
 just dev scenario=rate-limit  # or: empty, html-500, unauthorized, archive-404, timeout, malformed-items
 just check                    # lint, typecheck, tests and build, same as CI
