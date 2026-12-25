@@ -1,8 +1,7 @@
+import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
-// No @vitejs/plugin-react here: its Fast Refresh preamble breaks under vitest, and
-// esbuild's automatic JSX runtime matches tsconfig's "jsx": "react-jsx".
 export default defineConfig({
-  esbuild: { jsx: "automatic" },
+  plugins: [react()],
   test: { environment: "jsdom" },
 });
