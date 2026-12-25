@@ -1,0 +1,3 @@
+#!/bin/sh
+# Enabled by `just setup`. Git runs hooks from the top of the worktree.
+exec python3 dev/commit_subjects.py --file "$1"
