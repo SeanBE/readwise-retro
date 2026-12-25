@@ -8,6 +8,7 @@
 - Deploying the container: `make deploy` (see README).
 
 Feature map:
+- UI state transitions: `frontend/src/state.ts` (reducer); every /api call: `frontend/src/api.ts`
 - Error states: UI in `frontend/src/App.tsx`, Readwise failure → message mapping in `api.py:readwise()`
-- Article list: `api.py:get_articles` → `App.tsx:fetchArticles`
+- Article list: `api.py:get_articles` → `api.ts:fetchArticles`
 - Archive on click: `api.py:archive_article` → `App.tsx:handleClick`
