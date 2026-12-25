@@ -23,4 +23,9 @@ export default tseslint.config(
     extends: [js.configs.recommended],
     languageOptions: { globals: globals.node },
   },
+  {
+    // Passes callbacks to Playwright that run in the page, not in Node.
+    files: ["evidence.js"],
+    languageOptions: { globals: { requestAnimationFrame: "readonly" } },
+  },
 );
