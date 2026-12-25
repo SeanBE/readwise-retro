@@ -18,3 +18,5 @@ jobs:
       - uses: extractions/setup-just@v3
       - run: cd frontend && npm ci
       - run: just check
+      # Starts and stops the whole dev loop; no browser download.
+      - run: just evidence scenario=ok --no-browser

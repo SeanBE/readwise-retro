@@ -76,3 +76,13 @@ api scenario="ok":
     READWISE_API=http://127.0.0.1:$fake READWISE_TOKEN=dev-fake-token READWISE_TIMEOUT=3 \
         PORT=$api uv run --no-project --python {{python}} --with-requirements requirements.txt \
         python api.py
+
+# Drive a scenario in headless Chromium; saves artifacts/<scenario>/{screenshot.png,api.json}.
+# --no-browser only checks that the dev loop starts, answers and stops (CI runs that).
+evidence scenario="ok" *flags: _node_modules
+    #!/usr/bin/env bash
+    set -euo pipefail
+    scenario="{{scenario}}"; scenario="${scenario#scenario=}"
+    cd frontend
+    [[ " {{flags}} " == *" --no-browser "* ]] || npx playwright install --only-shell chromium
+    exec node evidence.js "$scenario" {{flags}}
