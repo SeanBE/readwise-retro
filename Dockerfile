@@ -8,10 +8,13 @@ RUN npm run build
 
 FROM python:3.14-slim
 
+# HOST is the container's own interface. What's reachable from outside is decided by the -p
+# binding: `make run` publishes on 127.0.0.1 only.
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    HOST=0.0.0.0 \
     PORT=8080
 
 WORKDIR /app
