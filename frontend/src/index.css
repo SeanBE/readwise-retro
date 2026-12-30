@@ -1,6 +1,53 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
 body {
   background: black;
+  color: #ffb000;
+  /* A faint glow sells the phosphor look without blurring the text. */
+  text-shadow: 0 0 6px rgba(255, 176, 0, 0.35);
+}
+
+/* Scanlines over everything; pointer-events: none keeps them out of the way. */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0 2px,
+    rgba(0, 0, 0, 0.18) 2px 3px
+  );
+  z-index: 50;
+}
+
+.bg-phosphor {
+  text-shadow: none;
+}
+
+.clamp-3 {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.cursor::after {
+  content: "█";
+  margin-left: 0.15em;
+  animation: blink 1s steps(1) infinite;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cursor::after {
+    animation: none;
+  }
 }

@@ -6,27 +6,42 @@ import { act, fireEvent } from "@testing-library/react";
  */
 export const ui = {
   status: (): "loading" | "error" | "ready" => {
-    if (ui.has("Loading...")) return "loading";
-    return ui.refreshers().length ? "error" : "ready";
+    if (ui.has("fetching inbox")) return "loading";
+    return buttons(/retry/).length ? "error" : "ready";
   },
 
   has: (text: string) => document.body.textContent?.includes(text) ?? false,
 
+  /** Oldest last, like the fake Readwise's own order. */
   titles: () => links().map((link) => link.textContent ?? ""),
 
-  saysEmpty: () => ui.has("No more articles."),
+  /** The number of articles the header claims, or null if it doesn't. */
+  count: () => {
+    const count = document.body.textContent?.match(/INBOX (\d+)/)?.[1];
+    return count === undefined ? null : Number(count);
+  },
+
+  saysEmpty: () => ui.has("INBOX ZERO"),
 
   open: (title: string) => {
     const link = links().find((l) => l.textContent === title);
     if (!link) throw new Error(`"${title}" isn't on screen`);
-    act(() => void fireEvent.click(link));
+    click(link);
   },
 
   /** Every way the UI currently offers to load the inbox again. */
-  refreshers: (): (() => void)[] =>
-    [...document.querySelectorAll("button")]
-      .filter((button) => button.textContent === "Retry")
-      .map((button) => () => act(() => void fireEvent.click(button))),
+  refreshers: () => buttons(/refresh|retry/).map((b) => () => click(b)),
+
+  /** Undoes the last archive, or null if the UI says there is none. */
+  undo: () => {
+    const [button] = buttons(/undo/);
+    return button ? () => click(button) : null;
+  },
 };
 
-const links = () => [...document.querySelectorAll("a")];
+const click = (element: Element) => act(() => void fireEvent.click(element));
+const links = () => [...document.querySelectorAll("li a")];
+const buttons = (label: RegExp) =>
+  [...document.querySelectorAll("button")].filter(
+    (button) => label.test(button.textContent ?? "") && !button.disabled,
+  );

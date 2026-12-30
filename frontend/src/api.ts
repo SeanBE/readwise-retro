@@ -1,4 +1,24 @@
-import type { Article } from "./components/articles";
+/** Where an article can be moved: out of the inbox, or back into it to undo that. */
+export type Destination = "new" | "archive";
+
+/** What api.py's to_article() returns. */
+export interface Article {
+  id: string;
+  url: string;
+  title: string;
+  site: string;
+  author: string;
+  summary: string;
+  minutes: number | null;
+  savedAt: string | null;
+  progress: number;
+}
+
+export interface Inbox {
+  articles: Article[];
+  /** All articles in the inbox; more than `articles` when they don't fit on one page. */
+  count: number;
+}
 
 export interface ApiFailure {
   ok: false;
@@ -15,9 +35,17 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const isArticle = (value: unknown): value is Article =>
   isRecord(value) &&
-  typeof value.id === "string" &&
-  typeof value.title === "string" &&
-  typeof value.url === "string";
+  [
+    value.id,
+    value.url,
+    value.title,
+    value.site,
+    value.author,
+    value.summary,
+  ].every((field) => typeof field === "string") &&
+  (value.minutes === null || typeof value.minutes === "number") &&
+  (value.savedAt === null || typeof value.savedAt === "string") &&
+  typeof value.progress === "number";
 
 /**
  * Never rejects: network errors, non-2xx statuses, bodies that aren't JSON (proxy error
@@ -55,14 +83,26 @@ const request = async <T>(
   return { ok: false, status, message };
 };
 
-export const fetchArticles = (): Promise<ApiResult<Article[]>> =>
+export const fetchInbox = (): Promise<ApiResult<Inbox>> =>
   request("/api/articles", {}, (body) =>
     isRecord(body) &&
+    typeof body.count === "number" &&
     Array.isArray(body.articles) &&
     body.articles.every(isArticle)
-      ? body.articles
+      ? { articles: body.articles, count: body.count }
       : undefined,
   );
 
-export const archiveArticle = (id: string): Promise<ApiResult<null>> =>
-  request(`/api/articles/${id}`, { method: "DELETE" }, () => null);
+export const moveArticle = (
+  id: string,
+  location: Destination,
+): Promise<ApiResult<null>> =>
+  request(
+    `/api/articles/${encodeURIComponent(id)}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ location }),
+    },
+    () => null,
+  );

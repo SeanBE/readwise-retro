@@ -10,7 +10,8 @@
 
 Feature map:
 - UI state transitions: `frontend/src/state.ts` (reducer); every /api call: `frontend/src/api.ts`
-- Error states: UI in `frontend/src/App.tsx`, Readwise failure → message mapping in `api.py:readwise()`
-- Article list: `api.py:get_articles` → `api.ts:fetchArticles`
-- Archive on click: `api.py:archive_article` → `App.tsx:handleClick`
+- Screens and error states: `frontend/src/components/screens.tsx`; Readwise failure → message mapping in `api.py:readwise()`
+- Article list: `api.py:get_articles`, `to_article` → `api.ts:fetchInbox`
+- Archive and undo: `state.ts` decides what to send (`Move`), `App.tsx` sends it → `api.py:move_article`
+- Keys: `App.tsx` (`keys` for the hints and help, `actions` for the key presses)
 - How tests read and operate the UI: `frontend/src/testing.tsx`; adapt it when wording or controls change, not the tests that use it

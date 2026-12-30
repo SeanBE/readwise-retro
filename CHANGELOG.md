@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-30
+
+### Keyboard triage UI
+
+- New terminal-style layout: amber phosphor theme, header with the inbox count, status bar with clickable key hints that stay visible while a message shows beneath them, and a help overlay (`?`).
+- Keyboard controls: move with `j`/`k` and `g`/`G`, open in a new tab and archive with `o` (or `↵`), archive without opening (`e`), sort (`s`), refresh (`r`).
+- Clicking a title archives the article however it's opened, so cmd-click (background tab) and middle-click work too.
+- Every archive can be undone with `u`, including archiving by clicking a title.
+- Each article shows its site, reading time, age, author and reading progress; the selected one also shows its summary. The status bar shows the item count, total reading time, and when only the first 100 of a larger list are shown.
+- An "inbox zero" screen replaces the bare "No more articles." message, and a failed refresh no longer hides the list.
+- API: `GET /api/articles` returns the extra fields and a total count; `PATCH /api/articles/<id>` with `{"location": "archive"}` archives and `"new"` restores, which is how undo works.
+- Replaced the outdated Pocket screenshot.
+
 ## 2026-12-06
 
 ### Docker and backend modernization
