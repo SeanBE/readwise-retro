@@ -129,6 +129,14 @@ describe("App", () => {
     expect(screen.getByText("3 items · ~19 min")).toBeTruthy();
   });
 
+  it("counts a single article as 1 item", async () => {
+    await renderInbox();
+
+    press("e");
+    press("e");
+    expect(screen.getByText(/^1 item · /)).toBeTruthy();
+  });
+
   it("has no Later list or keys", async () => {
     await renderInbox();
 
