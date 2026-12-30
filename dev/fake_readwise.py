@@ -5,8 +5,9 @@ scenario that decides how they behave:
 
     python dev/fake_readwise.py --scenario rate-limit --port 8765
 
-Scenarios: ok, empty, html-500, rate-limit, unauthorized, archive-404, timeout,
-malformed-items. `ok` holds five articles and archiving one really removes it.
+Scenarios: ok, empty, html-500, rate-limit, unauthorized, archive-404,
+archive-500, timeout, malformed-items. `ok` holds five inbox articles and archiving one really
+removes it; the archive-* scenarios list the same five and only fail to archive.
 """
 
 import argparse
@@ -25,6 +26,7 @@ SCENARIOS = (
     "rate-limit",
     "unauthorized",
     "archive-404",
+    "archive-500",
     "timeout",
     "malformed-items",
 )
@@ -36,7 +38,7 @@ UPDATE_PATH = re.compile(r"^/update/(?P<id>[^/]+)/$")
 
 
 def sample_articles():
-    return [
+    inbox = [
         {
             "id": f"fake{i}",
             "source_url": f"https://example.com/article-{i}",
@@ -45,6 +47,17 @@ def sample_articles():
         }
         for i in range(1, 6)
     ]
+    # Only returned to a client that forgets to ask for the inbox.
+    elsewhere = [
+        {
+            "id": f"fake-{location}",
+            "source_url": f"https://example.com/{location}",
+            "title": f"Fake article in {location}",
+            "location": location,
+        }
+        for location in ("later", "archive")
+    ]
+    return elsewhere[:1] + inbox + elsewhere[1:]
 
 
 MALFORMED_ITEMS = [
@@ -148,6 +161,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(400, {"detail": "Expected {'location': 'archive'}."})
         if self.server.scenario == "archive-404":
             return self.send_json(404, {"detail": "Not found."})
+        if self.server.scenario == "archive-500":
+            return self.send_json(500, {"detail": "Internal error."})
         with self.server.lock:
             for article in self.server.articles:
                 if article["id"] == match["id"]:

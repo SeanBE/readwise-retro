@@ -43,7 +43,9 @@ ARTICLE_KEYS = {"id", "url", "title"}
 
 
 def test_every_scenario_is_covered():
-    tested = {"ok", "empty", "malformed-items", "archive-404"} | {s for s, *_ in ERROR_CASES}
+    tested = {"ok", "empty", "malformed-items", "archive-404", "archive-500"} | {
+        s for s, *_ in ERROR_CASES
+    }
     assert tested == set(SCENARIOS)
 
 
@@ -92,6 +94,30 @@ def test_malformed_items_are_skipped(fake):
 def test_archive_404_counts_as_archived(fake):
     # Already archived elsewhere: out of the inbox either way, so the UI shouldn't show an error.
     assert call("DELETE", "/api/articles/fake1") == (200, {})
+
+
+@pytest.mark.parametrize("fake", ["archive-500"], indirect=True)
+def test_archive_failure_is_reported_and_keeps_the_article(fake):
+    assert call("DELETE", "/api/articles/fake1") == (
+        502,
+        {"message": "Readwise returned an error (500)."},
+    )
+    status, body = call("GET", "/api/articles")
+    assert (status, body["articles"][0]["id"]) == (200, "fake1")
+
+
+@pytest.mark.parametrize("fake", ["ok"], indirect=True)
+@pytest.mark.parametrize(
+    "article_id",
+    # WSGI passes UTF-8 paths as latin-1.
+    ["fake1.json", "fake1/x", "../list", "fake1?x", "fäke".encode().decode("latin-1")],
+)
+def test_unsafe_ids_never_reach_readwise(fake, article_id, monkeypatch):
+    # The id becomes part of a Readwise URL that gets a PATCH.
+    monkeypatch.setattr(api, "readwise", lambda *a, **kw: pytest.fail("called Readwise"))
+    status, body = call("DELETE", f"/api/articles/{article_id}")
+    assert status in (404, 405)
+    assert set(body) == {"message"}
 
 
 ERROR_CASES = [
