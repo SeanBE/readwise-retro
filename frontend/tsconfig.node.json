@@ -9,5 +9,10 @@
     "checkJs": true,
     "types": ["node"]
   },
-  "include": ["vite.config.js", "vitest.config.js", "evidence.js"]
+  "include": [
+    "vite.config.js",
+    "vitest.config.js",
+    "evidence.js",
+    "devstack.js"
+  ]
 }
