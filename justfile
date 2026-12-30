@@ -41,7 +41,7 @@ _node_modules:
     @[ -d frontend/node_modules ] || (cd frontend && npm ci)
 
 # Fake Readwise + api.py + Vite. Scenarios: ok, empty, html-500, rate-limit, unauthorized,
-# archive-404, timeout, malformed-items. `just dev rate-limit` or `just dev scenario=rate-limit`.
+# archive-404, archive-500, timeout, malformed-items. `just dev rate-limit` or `just dev scenario=rate-limit`.
 dev scenario="ok": _node_modules
     #!/usr/bin/env bash
     set -euo pipefail
