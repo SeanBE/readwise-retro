@@ -176,7 +176,8 @@ const App: React.FC = () => {
     count !== null &&
       count > articles.length &&
       `showing ${articles.length} of ${count}`,
-    articles.length > 0 && `${articles.length} items · ~${duration(minutes)}`,
+    articles.length > 0 &&
+      `${articles.length} ${articles.length === 1 ? "item" : "items"} · ~${duration(minutes)}`,
   ]
     .filter(Boolean)
     .join(" · ");
