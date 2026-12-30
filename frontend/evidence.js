@@ -1,14 +1,11 @@
 // Runs one `just dev` scenario, drives it in Chromium and saves what happened to
 // artifacts/<scenario>/. Use it through `just evidence scenario=X`; with --no-browser it only
 // checks that the dev loop starts, answers through Vite and stops again.
-import { spawn } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 import { chromium } from "playwright";
 
-const ROOT = path.resolve(import.meta.dirname, "..");
-const START_TIMEOUT = 60_000; // the first run may have to download Python packages
+import { ROOT, startStack } from "./devstack.js";
 
 const flags = process.argv.slice(2);
 const noBrowser = flags.includes("--no-browser");
@@ -18,55 +15,14 @@ if (!scenario || extra.length) {
   process.exit(2);
 }
 
-// detached puts the dev loop in its own process group, so stop() can reach the fake, the API
-// and Vite however deeply just, uv and npx nest them, and nothing we didn't start.
-const dev = spawn("just", ["dev", scenario], {
-  cwd: ROOT,
-  detached: true,
-  stdio: ["ignore", "pipe", "pipe"],
-});
-let devLog = "";
-for (const stream of [dev.stdout, dev.stderr]) {
-  stream.on("data", (chunk) => (devLog += chunk));
-}
-/** @type {Error | undefined} */
-let spawnError;
-dev.on("error", (error) => (spawnError = error));
-
-/** @param {NodeJS.Signals | 0} signal */
-const signalGroup = (signal) => {
-  if (dev.pid === undefined) return false;
-  try {
-    return process.kill(-dev.pid, signal);
-  } catch {
-    return false; // no process left in the group
-  }
-};
-
-const stop = async () => {
-  signalGroup("SIGTERM");
-  for (let i = 0; i < 50 && signalGroup(0); i++) await sleep(100);
-  signalGroup("SIGKILL");
-};
+const stack = startStack("dev", scenario);
 
 for (const signal of /** @type {const} */ (["SIGINT", "SIGTERM", "SIGHUP"])) {
   process.once(signal, async () => {
-    await stop();
+    await stack.stop();
     process.exit(1);
   });
 }
-
-/** Resolves to the UI's URL once `just dev` has printed it and Vite answers there. */
-const waitForUi = async () => {
-  for (const deadline = Date.now() + START_TIMEOUT; Date.now() < deadline;) {
-    if (spawnError) throw spawnError;
-    if (dev.exitCode !== null) throw new Error("the dev loop exited early");
-    const url = devLog.match(/==> readwise-retro dev .*: (http:\S+)/)?.[1];
-    if (url && (await fetch(url).catch(() => null))?.ok) return url;
-    await sleep(100);
-  }
-  throw new Error("the dev loop didn't start in time");
-};
 
 /** @param {string} url */
 const checkWithoutBrowser = async (url) => {
@@ -86,7 +42,7 @@ const parseBody = (text) => {
 
 /** @param {string} url */
 const capture = async (url) => {
-  // Playwright's own signal handlers exit right away, before stop() is done. It still kills
+  // Playwright's own signal handlers exit right away, before stack.stop() is done. It still kills
   // the browser when this process exits.
   const browser = await chromium.launch({
     handleSIGINT: false,
@@ -161,13 +117,12 @@ const capture = async (url) => {
 };
 
 try {
-  const url = await waitForUi();
+  const url = await stack.ready();
   console.log(`scenario=${scenario} at ${url}`);
   await (noBrowser ? checkWithoutBrowser(url) : capture(url));
 } catch (error) {
-  console.error(devLog);
   console.error(error);
   process.exitCode = 1;
 } finally {
-  await stop();
+  await stack.stop();
 }
