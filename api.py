@@ -1,7 +1,9 @@
 import json
 import logging
+import math
 import os
 import sys
+from urllib.parse import urlsplit
 
 import bottle
 import requests
@@ -11,6 +13,10 @@ FRONTEND_DIST_DIR = "./frontend/dist"
 READWISE_API = os.environ.get("READWISE_API", "https://readwise.io/api/v3").rstrip("/")
 REQUEST_TIMEOUT = float(os.environ.get("READWISE_TIMEOUT", "15"))  # seconds
 PORT = int(os.environ.get("PORT", "8080"))
+# The UI only triages the inbox ("new"): archive is the only way out, and back to "new" is
+# how an archive is undone.
+MOVE_LOCATIONS = ("new", "archive")
+WORDS_PER_MINUTE = 238
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
@@ -77,41 +83,92 @@ def health():
     return {"status": "ok"}
 
 
-@app.delete("/api/articles/<article_id:re:[A-Za-z0-9_-]+>")
-def archive_article(article_id):
+def move(article_id, location):
     try:
-        readwise("PATCH", f"/update/{article_id}/", json={"location": "archive"})
+        readwise("PATCH", f"/update/{article_id}/", json={"location": location})
     except bottle.HTTPError as err:
-        if err.status_code != 404:
+        if err.status_code != 404 or location != "archive":
             raise
         # Already archived or deleted in another client: it's out of the inbox either way.
         logger.info("Article %s not found in Readwise; treating as archived", article_id)
     return {}
 
 
+@app.patch("/api/articles/<article_id:re:[A-Za-z0-9_-]+>")
+def move_article(article_id):
+    body = bottle.request.json
+    location = body.get("location") if isinstance(body, dict) else None
+    if location not in MOVE_LOCATIONS:
+        raise bottle.HTTPError(400, f"location must be one of {', '.join(MOVE_LOCATIONS)}.")
+    return move(article_id, location)
+
+
+@app.delete("/api/articles/<article_id:re:[A-Za-z0-9_-]+>")
+def archive_article(article_id):
+    return move(article_id, "archive")
+
+
+def text(value):
+    return value.strip() if isinstance(value, str) else ""
+
+
+def is_number(value):
+    # bool is an int, and Python reads NaN, Infinity and huge ints from JSON.
+    return type(value) in (int, float) and abs(value) < 2**53
+
+
+def hostname(url):
+    try:
+        return urlsplit(url).hostname or ""
+    except ValueError:  # e.g. an unclosed IPv6 bracket
+        return ""
+
+
+def to_article(doc):
+    """The subset of a Readwise document the UI shows, or None if it can't be opened."""
+    if not isinstance(doc, dict):
+        return None
+    article_id, url = text(doc.get("id")), text(doc.get("source_url"))
+    if not article_id or not url:
+        return None
+    if doc.get("parent_id"):  # highlights and notes belong to a document; they aren't one
+        return None
+    words, progress = doc.get("word_count"), doc.get("reading_progress")
+    return {
+        "id": article_id,
+        "url": url,
+        "title": text(doc.get("title")) or url,
+        "site": text(doc.get("site_name")) or hostname(url),
+        "author": text(doc.get("author")),
+        "summary": text(doc.get("summary")),
+        "minutes": math.ceil(words / WORDS_PER_MINUTE) if is_number(words) and words > 0 else None,
+        "savedAt": text(doc.get("saved_at")) or text(doc.get("created_at")) or None,
+        "progress": progress if is_number(progress) else 0,
+    }
+
+
 @app.get("/api/articles")
 def get_articles():
-    # Only the first page (up to 100 items) is fetched on purpose: the UI shows a
-    # handful of links, and the list endpoint is rate limited to 20 requests/min.
+    # Only the first page (up to 100 items) is fetched on purpose: the list endpoint is rate
+    # limited to 20 requests/min. The UI gets the total so the rest isn't silently hidden.
     rv = readwise("GET", "/list/", params={"location": "new"})
     try:
-        items = list(rv.json()["results"])
+        body = rv.json()
+        docs = list(body["results"])
     except (ValueError, KeyError, TypeError) as exc:
         raise bottle.HTTPError(502, "Unexpected response from Readwise.") from exc
 
     articles = []
-    for obj in items:
-        if not isinstance(obj, dict) or not obj.get("id") or not obj.get("source_url"):
-            logger.warning("Skipping malformed Readwise item: %r", obj)
+    for doc in docs:
+        article = to_article(doc)
+        if article is None:
+            logger.warning("Skipping unusable Readwise item: %r", doc)
             continue
-        articles.append(
-            {
-                "id": obj["id"],
-                "url": obj["source_url"],
-                "title": obj.get("title") or obj["source_url"],
-            }
-        )
-    return {"articles": articles}
+        articles.append(article)
+    # Skipped items aren't left to triage, so they don't count.
+    total = body.get("count")
+    total = total if isinstance(total, int) else len(docs)
+    return {"count": max(len(articles), total - (len(docs) - len(articles))), "articles": articles}
 
 
 @app.get("/")

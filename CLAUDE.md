@@ -1,7 +1,7 @@
 # readwise-retro
 
 - Run locally: `just dev scenario=ok`; it prints the UI URL (5173, or a free port if that's busy). It starts `dev/fake_readwise.py`, `api.py` and Vite.
-  Scenarios: ok, empty, html-500, rate-limit, unauthorized, archive-404, archive-500, timeout, malformed-items. Backend only: `just api scenario=X`.
+  Scenarios: ok, empty, html-500, rate-limit, unauthorized, archive-404, archive-500, timeout, malformed-items, library. Backend only: `just api scenario=X`.
   Busy default ports are swapped for free ones; `just api_port=N dev ...` requires a specific port.
 - See what the UI does: `just evidence scenario=X` clicks the first article in headless Chromium and saves `artifacts/X/{screenshot.png,api.json}`.
 - Before committing: `just check` (ruff, eslint, prettier, tsc, pytest, vitest, vite build; CI runs the same).
