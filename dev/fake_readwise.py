@@ -5,9 +5,10 @@ scenario that decides how they behave:
 
     python dev/fake_readwise.py --scenario rate-limit --port 8765
 
-Scenarios: ok, empty, html-500, rate-limit, unauthorized, archive-404,
-archive-500, timeout, malformed-items. `ok` holds five inbox articles and archiving one really
-removes it; the archive-* scenarios list the same five and only fail to archive.
+Scenarios: ok, empty, html-500, rate-limit, unauthorized, archive-404, archive-500, timeout,
+malformed-items, library. `ok` holds five inbox articles and archiving one really removes it;
+the archive-* scenarios list the same five and only fail to archive. `library` is `ok` with the
+varied, realistic documents in dev/fixtures.json.
 """
 
 import argparse
@@ -16,7 +17,9 @@ import os
 import re
 import threading
 import time
+from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 SCENARIOS = (
@@ -29,12 +32,25 @@ SCENARIOS = (
     "archive-500",
     "timeout",
     "malformed-items",
+    "library",
 )
 
 # Longer than api.py's default REQUEST_TIMEOUT (15s), so `timeout` times out with defaults.
 DEFAULT_DELAY = 20.0
 
+FIXTURES = Path(__file__).with_name("fixtures.json")
+
 UPDATE_PATH = re.compile(r"^/update/(?P<id>[^/]+)/$")
+
+
+def days_ago(days):
+    return (datetime.now(UTC) - timedelta(days=days)).isoformat()
+
+
+def library():
+    """dev/fixtures.json, where `saved_days_ago` keeps the ages the same over time."""
+    docs = json.loads(FIXTURES.read_text())
+    return [{**doc, "saved_at": days_ago(doc.pop("saved_days_ago"))} for doc in docs]
 
 
 def sample_articles():
@@ -43,6 +59,13 @@ def sample_articles():
             "id": f"fake{i}",
             "source_url": f"https://example.com/article-{i}",
             "title": f"Fake article {i}",
+            "site_name": "Example",
+            "author": f"Author {i}",
+            "summary": f"Summary {i}.",
+            "word_count": 1000 * i,
+            "reading_progress": 0,
+            "saved_at": days_ago(i),
+            "parent_id": None,
             "location": "new",
         }
         for i in range(1, 6)
@@ -80,7 +103,7 @@ class FakeReadwise(ThreadingHTTPServer):
         self.scenario = scenario
         self.delay = delay
         self.lock = threading.Lock()
-        self.articles = [] if scenario == "empty" else sample_articles()
+        self.articles = {"empty": list, "library": library}.get(scenario, sample_articles)()
 
     @property
     def url(self):
@@ -157,8 +180,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(400, {"detail": "Body is not JSON."})
         if self.scenario_failure():
             return
-        if not isinstance(body, dict) or body.get("location") != "archive":
-            return self.send_json(400, {"detail": "Expected {'location': 'archive'}."})
+        location = body.get("location") if isinstance(body, dict) else None
+        if location not in ("new", "later", "shortlist", "archive", "feed"):
+            return self.send_json(400, {"detail": "Expected {'location': <a location>}."})
         if self.server.scenario == "archive-404":
             return self.send_json(404, {"detail": "Not found."})
         if self.server.scenario == "archive-500":
@@ -166,7 +190,7 @@ class Handler(BaseHTTPRequestHandler):
         with self.server.lock:
             for article in self.server.articles:
                 if article["id"] == match["id"]:
-                    article["location"] = "archive"
+                    article["location"] = location
                     return self.send_json(200, article)
         self.send_json(404, {"detail": "Not found."})
 
