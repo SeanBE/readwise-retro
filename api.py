@@ -12,6 +12,9 @@ FRONTEND_DIST_DIR = "./frontend/dist"
 # Overridable so dev and tests can point at dev/fake_readwise.py instead of the real inbox.
 READWISE_API = os.environ.get("READWISE_API", "https://readwise.io/api/v3").rstrip("/")
 REQUEST_TIMEOUT = float(os.environ.get("READWISE_TIMEOUT", "15"))  # seconds
+# Loopback by default so a dev server isn't reachable from the network. The Docker image sets
+# 0.0.0.0, because a container must listen on its own interface for -p to reach it.
+HOST = os.environ.get("HOST", "127.0.0.1")
 PORT = int(os.environ.get("PORT", "8080"))
 # The UI only triages the inbox ("new"): archive is the only way out, and back to "new" is
 # how an archive is undone.
@@ -184,4 +187,4 @@ if __name__ == "__main__":
             " and pass it with --env READWISE_TOKEN=..."
         )
     logger.info("Using Readwise API at %s", READWISE_API)
-    app.run(host="0.0.0.0", port=PORT, server="cheroot", quiet=False)
+    app.run(host=HOST, port=PORT, server="cheroot", quiet=False)

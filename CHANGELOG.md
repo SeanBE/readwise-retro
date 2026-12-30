@@ -11,6 +11,7 @@
 - Each article shows its site, reading time, age, author and reading progress; the selected one also shows its summary. The status bar shows the item count, total reading time, and when only the first 100 of a larger list are shown.
 - An "inbox zero" screen replaces the bare "No more articles." message, and a failed refresh no longer hides the list.
 - API: `GET /api/articles` returns the extra fields and a total count; `PATCH /api/articles/<id>` with `{"location": "archive"}` archives and `"new"` restores, which is how undo works.
+- The API listens on 127.0.0.1 unless `HOST` says otherwise, so `python api.py` is no longer reachable from the network. The Docker image sets `HOST=0.0.0.0` inside the container; `make run` still publishes it on 127.0.0.1 only.
 - Replaced the outdated Pocket screenshot.
 
 ## 2026-12-06
