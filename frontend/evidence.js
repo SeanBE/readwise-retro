@@ -69,12 +69,12 @@ const capture = async (url) => {
     });
 
     await page.goto(url);
-    await page.getByText("Loading...").waitFor({ state: "hidden" });
+    await page.getByText("fetching inbox").waitFor({ state: "hidden" });
 
     const article = page.getByRole("link").first();
     if (await article.isVisible()) {
       const archived = page.waitForResponse(
-        (response) => response.request().method() === "DELETE",
+        (response) => response.request().method() === "PATCH",
       );
       await article.click();
       await (await archived).finished();

@@ -36,16 +36,16 @@ describe.each([
   ["timeout", { error: "Could not reach Readwise." }],
 ])("%s", (scenario, expected: { titles?: string[]; error?: string }) => {
   let stack: ReturnType<typeof startStack>;
-  let archives: Promise<Response>[];
+  let moves: Promise<Response>[];
 
   beforeEach(async () => {
     stack = startStack("api", scenario);
     const url = await stack.ready();
-    archives = [];
+    moves = [];
     const realFetch = globalThis.fetch;
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
       const response = realFetch(new URL(String(input), url), init);
-      if (init?.method && init.method !== "GET") archives.push(response);
+      if (init?.method && init.method !== "GET") moves.push(response);
       return response;
     });
     vi.spyOn(window, "open").mockReturnValue(null);
@@ -67,14 +67,15 @@ describe.each([
     }
 
     expect(ui.titles()).toEqual(expected.titles);
+    expect(ui.count()).toBe(expected.titles?.length);
     const [first, ...rest] = ui.titles();
     expect(ui.saysEmpty()).toBe(!first);
     if (!first) return;
 
     ui.open(first);
     expect(ui.titles()).toEqual(rest);
-    expect(archives).toHaveLength(1);
-    const { ok } = await archives[0];
+    expect(moves).toHaveLength(1);
+    const { ok } = await moves[0];
 
     if (scenario === "archive-500") {
       expect(ok).toBe(false);
@@ -88,6 +89,15 @@ describe.each([
       expect(ui.status()).toBe("ready");
     }
     if (scenario === "ok") {
+      await load();
+      expect(ui.titles()).toEqual(rest);
+
+      // And back: undo what's opened next.
+      ui.open(rest[0]);
+      ui.undo()?.();
+      expect(ui.titles()).toEqual(rest);
+      await waitFor(() => expect(moves).toHaveLength(3));
+      expect((await moves[2]).ok).toBe(true);
       await load();
       expect(ui.titles()).toEqual(rest);
     }

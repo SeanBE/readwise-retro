@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { archiveArticle, fetchArticles } from "./api";
+import { fetchInbox, moveArticle } from "./api";
 
 const respond = (status: number, body: string | null) =>
   vi
@@ -19,14 +19,25 @@ describe("api client", () => {
   });
 
   it("returns the articles", async () => {
-    const articles = [{ id: "a", title: "A", url: "https://example.com" }];
-    respond(200, JSON.stringify({ articles }));
-    expect(await fetchArticles()).toEqual({ ok: true, data: articles });
+    const article = {
+      id: "a",
+      title: "A",
+      url: "https://example.com",
+      site: "example.com",
+      author: "",
+      summary: "",
+      minutes: null,
+      savedAt: null,
+      progress: 0,
+    };
+    const inbox = { articles: [article], count: 1 };
+    respond(200, JSON.stringify(inbox));
+    expect(await fetchInbox()).toEqual({ ok: true, data: inbox });
   });
 
-  it("accepts an empty body when archiving", async () => {
+  it("accepts an empty body when moving", async () => {
     respond(204, null);
-    expect(await archiveArticle("a")).toEqual({ ok: true, data: null });
+    expect(await moveArticle("a", "archive")).toEqual({ ok: true, data: null });
   });
 
   it.each([
@@ -36,16 +47,16 @@ describe("api client", () => {
     ["HTML with a 200", 200, "<html>Log in</html>", null],
     ["empty list body", 200, "", null],
     ["JSON null", 200, "null", null],
-    ["wrong shape", 200, '{"articles":[{"id":1}]}', null],
+    ["wrong shape", 200, '{"count":1,"articles":[{"id":"a"}]}', null],
   ])("turns %s into a failure", async (_name, status, body, message) => {
     respond(status, body);
-    expect(await fetchArticles()).toEqual(failure(status, message));
+    expect(await fetchInbox()).toEqual(failure(status, message));
   });
 
   it("turns a network error into a failure", async () => {
     vi.spyOn(globalThis, "fetch").mockRejectedValue(
       new TypeError("Failed to fetch"),
     );
-    expect(await fetchArticles()).toEqual(failure(null, "Failed to fetch"));
+    expect(await fetchInbox()).toEqual(failure(null, "Failed to fetch"));
   });
 });

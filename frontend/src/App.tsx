@@ -1,106 +1,224 @@
-import React, { useEffect, useReducer } from "react";
+import React, { useEffect, useReducer, useRef, useState } from "react";
 
-import { ApiFailure, archiveArticle, fetchArticles } from "./api";
-import { ArticleItem } from "./components/articles";
-import { View, initialState, reducer } from "./state";
+import { ApiFailure, fetchInbox, moveArticle } from "./api";
+import { ArticleRow } from "./components/articles";
+import {
+  Empty,
+  ErrorScreen,
+  Header,
+  Help,
+  Key,
+  Loading,
+  StatusBar,
+} from "./components/screens";
+import { duration } from "./format";
+import { openInNewTab } from "./open";
+import { inbox, initialState, reducer } from "./state";
 
-const loadErrorMessage = ({ status, message }: ApiFailure) =>
+const NOTICE_MS = 6000;
+const SORT_KEY = "readwise-retro:sort";
+
+const savedSort = () =>
+  localStorage.getItem(SORT_KEY) === "oldest" ? "oldest" : "newest";
+
+const explain = ({ status, message }: ApiFailure) =>
   message ||
   (status
     ? `Request failed with status ${status}.`
-    : "Request failed. Please try again.");
-
-const archiveErrorMessage = ({ status, message }: ApiFailure) =>
-  message ||
-  (status
-    ? `Failed to archive article (status ${status}).`
-    : "Failed to archive article. Check API.");
-
-interface ScreenProps {
-  view: View;
-  onArticleClick: (id: string) => void;
-  onRetry: () => void;
-}
-
-const ScreenBody = ({ view, onArticleClick, onRetry }: ScreenProps) => {
-  switch (view.status) {
-    case "loading":
-      return <div className="text-orange-500 font-thin">Loading...</div>;
-    case "error":
-      return (
-        <div className="text-orange-500 flex flex-col items-center justify-center h-full">
-          <div className="font-thin mb-3">{view.message}</div>
-          <button
-            onClick={onRetry}
-            type="button"
-            className="border border-orange-500 px-3 py-1 uppercase font-bold tracking-wide hover:bg-orange-500 hover:text-black"
-          >
-            Retry
-          </button>
-        </div>
-      );
-    case "ready":
-      if (view.articles.length === 0) {
-        return (
-          <div className="text-orange-500 font-thin">No more articles.</div>
-        );
-      }
-      return view.articles.map((article) => (
-        <ArticleItem
-          key={article.id}
-          article={article}
-          handleClick={onArticleClick}
-        />
-      ));
-  }
-};
-
-export const Screen = (props: ScreenProps) => (
-  <div className="h-screen flex items-center flex-col font-mono p-1">
-    <div className="flex-grow-0 sm:w-2/3 md:w-1/2 text-center bg-orange-500 uppercase font-bold mt-4">
-      $ WELCOME TO READWISE RETRO
-    </div>
-    <div className="flex-grow flex-shrink-0 flex flex-col sm:w-2/3 md:w-1/2 border-orange-500 mt-4 p-2 border-2 mb-4">
-      <ScreenBody {...props} />
-    </div>
-  </div>
-);
+    : "Could not reach the server. Is it running?");
 
 const App: React.FC = () => {
-  const [{ view, loadId }, dispatch] = useReducer(reducer, initialState);
+  const [state, dispatch] = useReducer(reducer, null, () =>
+    initialState(savedSort()),
+  );
+  const [help, setHelp] = useState(false);
+  const { view, loadId, loading, moves, sort, notice } = state;
 
-  // Runs once per loadId: on mount and after each retry.
+  // Runs once per loadId: on mount and after each refresh.
   useEffect(() => {
-    fetchArticles().then((result) =>
+    fetchInbox().then((result) =>
       dispatch(
         result.ok
-          ? { type: "load-ok", loadId, articles: result.data }
-          : {
-              type: "load-fail",
-              loadId,
-              message: loadErrorMessage(result),
-            },
+          ? { type: "load-ok", loadId, inbox: result.data, at: Date.now() }
+          : { type: "load-fail", loadId, message: explain(result) },
       ),
     );
   }, [loadId]);
 
-  const handleClick = (id: string) => {
-    dispatch({ type: "click", id });
-    archiveArticle(id).then((result) =>
-      dispatch(
-        result.ok
-          ? { type: "archive-ok", id }
-          : { type: "archive-fail", id, message: archiveErrorMessage(result) },
-      ),
+  // Send the requests the reducer has asked for, each once.
+  const lastSent = useRef(0);
+  useEffect(() => {
+    const sent = lastSent.current;
+    for (const { article, request } of moves.values()) {
+      if (!request || request.id <= sent) continue;
+      lastSent.current = Math.max(lastSent.current, request.id);
+      const { id } = article;
+      moveArticle(id, request.to).then((result) =>
+        dispatch(
+          result.ok
+            ? { type: "move-ok", id }
+            : { type: "move-fail", id, message: explain(result) },
+        ),
+      );
+    }
+  }, [moves]);
+
+  useEffect(() => localStorage.setItem(SORT_KEY, sort), [sort]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(
+      () => dispatch({ type: "dismiss", noticeId: notice.id }),
+      NOTICE_MS,
     );
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  const { articles = [], count = null } = inbox(state) ?? {};
+  const selected = articles.at(state.cursor);
+  const last = articles.length - 1;
+
+  const select = (index: number) => dispatch({ type: "select", index });
+  const refresh = () => dispatch({ type: "refresh" });
+  const undo = () => dispatch({ type: "undo" });
+  const toggleSort = () =>
+    dispatch({ type: "sort", sort: sort === "newest" ? "oldest" : "newest" });
+  const archive = () => {
+    if (selected) dispatch({ type: "archive", id: selected.id });
+  };
+  const open = () => {
+    if (!selected) return;
+    openInNewTab(selected.url);
+    archive();
+  };
+  const down = () => select(state.cursor + 1);
+  const up = () => select(state.cursor - 1);
+  const first = () => select(0);
+  const bottom = () => select(last);
+
+  const keys: Key[] = [
+    {
+      keys: "o",
+      label: "open in new tab + archive (or ↵)",
+      short: "open",
+      run: open,
+      hint: true,
+      disabled: !selected,
+    },
+    {
+      keys: "e",
+      label: "archive without opening",
+      short: "archive",
+      run: archive,
+      hint: true,
+      disabled: !selected,
+    },
+    {
+      keys: "u",
+      label: "undo last archive",
+      short: "undo",
+      run: undo,
+      hint: true,
+      disabled: state.undo.length === 0,
+    },
+    { keys: "j k", label: "down / up (or ↓ ↑)" },
+    { keys: "g G", label: "first / last" },
+    { keys: "s", label: "sort newest / oldest first" },
+    { keys: "r", label: "refresh", run: refresh, hint: true },
+    { keys: "?", label: "help", run: () => setHelp((h) => !h), hint: true },
+  ];
+
+  // Re-subscribes after every render, so the handler always sees the current state.
+  useEffect(() => {
+    const actions = new Map([
+      ["j", down],
+      ["ArrowDown", down],
+      ["k", up],
+      ["ArrowUp", up],
+      ["g", first],
+      ["Home", first],
+      ["G", bottom],
+      ["End", bottom],
+      ["o", open],
+      ["Enter", open],
+      ["e", archive],
+      ["u", undo],
+      ["r", refresh],
+      ["s", toggleSort],
+      ["?", () => setHelp(true)],
+    ]);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (help) {
+        if (e.key === "Escape" || e.key === "?") setHelp(false);
+        return;
+      }
+      // Let a focused button handle its own activation keys.
+      if (
+        (e.key === "Enter" || e.key === " ") &&
+        e.target instanceof Element &&
+        e.target.closest("button")
+      ) {
+        return;
+      }
+      const action = actions.get(e.key);
+      if (!action) return;
+      e.preventDefault();
+      action();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  const minutes = articles.reduce((sum, a) => sum + (a.minutes ?? 0), 0);
+  const summary = [
+    loading && view.status === "ready" && "refreshing…",
+    count !== null &&
+      count > articles.length &&
+      `showing ${articles.length} of ${count}`,
+    articles.length > 0 && `${articles.length} items · ~${duration(minutes)}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  const body = () => {
+    switch (view.status) {
+      case "loading":
+        return <Loading />;
+      case "error":
+        return <ErrorScreen message={view.message} onRetry={refresh} />;
+      case "ready":
+        if (!articles.length) return <Empty checkedAt={view.checkedAt} />;
+        return (
+          <ul className="py-1">
+            {articles.map((article, i) => (
+              <ArticleRow
+                key={article.id}
+                article={article}
+                index={i}
+                selected={article === selected}
+                onSelect={() => select(i)}
+                onOpen={() => dispatch({ type: "archive", id: article.id })}
+              />
+            ))}
+          </ul>
+        );
+    }
   };
 
   return (
-    <Screen
-      view={view}
-      onArticleClick={handleClick}
-      onRetry={() => dispatch({ type: "retry" })}
-    />
+    <div className="flex h-screen justify-center p-2 font-mono sm:p-4">
+      <div className="relative flex w-full max-w-4xl flex-col border-2 border-double border-phosphor">
+        <Header
+          count={count}
+          sortLabel={sort === "newest" ? "newest first" : "oldest first"}
+          onSort={toggleSort}
+        />
+        <main className="min-h-0 flex-1 overflow-y-auto">{body()}</main>
+        <StatusBar keys={keys} notice={notice} summary={summary} />
+        {help && <Help keys={keys} onClose={() => setHelp(false)} />}
+      </div>
+    </div>
   );
 };
 
