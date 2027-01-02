@@ -1,8 +1,16 @@
 name: ci
 
+# Each PR commit runs once (as a pull_request), and main runs again after a merge.
+# Branches without a PR aren't checked; `just check` locally is the same check.
 on:
   push:
+    branches: [main]
   pull_request:
+
+# A newer push to a PR cancels its run still in progress; runs on main always finish.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
