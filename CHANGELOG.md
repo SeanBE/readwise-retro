@@ -1,5 +1,12 @@
 # Changelog
 
+## 2027-01-02
+
+### One task runner
+
+- The Makefile is gone: deploying is `just deploy`, and `just logs`, `just status`, `just stop`, `just run` and `just build-image` replace the other make targets. Running `just` lists every recipe.
+- `just setup` is safe to rerun after every pull: besides the git hook it installs the frontend packages when `package-lock.json` changed and caches Python and its tools. Before, packages installed before a pull were kept and silently used.
+
 ## 2026-12-30
 
 ### Keyboard triage UI
