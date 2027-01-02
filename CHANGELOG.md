@@ -5,6 +5,7 @@
 ### One task runner
 
 - The Makefile is gone: deploying is `just deploy`, and `just logs`, `just status`, `just stop` and `just build-image` replace the other make targets. There's no separate `run`: `just deploy` is safe to rerun. Running `just` lists every recipe.
+- CI runs once per pull request commit instead of twice (push and pull_request), and a newer push cancels the run it replaces. Branches without a PR are no longer checked in CI.
 - Agent instructions moved from `CLAUDE.md` to `AGENTS.md`, so any coding agent picks them up; `CLAUDE.md` imports it.
 - `just setup` is safe to rerun after every pull: besides the git hook it installs the frontend packages when `package-lock.json` changed and caches Python and its tools. Before, packages installed before a pull were kept and silently used.
 
