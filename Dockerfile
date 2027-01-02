@@ -9,7 +9,7 @@ RUN npm run build
 FROM python:3.14-slim
 
 # HOST is the container's own interface. What's reachable from outside is decided by the -p
-# binding: `just run` publishes on 127.0.0.1 only.
+# binding: `just deploy` publishes on 127.0.0.1 only.
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
