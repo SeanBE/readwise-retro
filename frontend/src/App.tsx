@@ -17,6 +17,8 @@ import { inbox, initialState, reducer } from "./state";
 
 const NOTICE_MS = 6000;
 const SORT_KEY = "readwise-retro:sort";
+/** Keys that keep acting while held down. */
+const REPEATING_KEYS = new Set(["j", "k", "ArrowDown", "ArrowUp"]);
 
 const savedSort = () =>
   localStorage.getItem(SORT_KEY) === "oldest" ? "oldest" : "newest";
@@ -149,6 +151,12 @@ const App: React.FC = () => {
     ]);
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      // Holding a key a moment too long mustn't archive one article after another. Cancelled
+      // too, or the browser would keep pressing a focused button or link while ↵ is held.
+      if (e.repeat && actions.has(e.key) && !REPEATING_KEYS.has(e.key)) {
+        e.preventDefault();
+        return;
+      }
       if (help) {
         if (e.key === "Escape" || e.key === "?") setHelp(false);
         return;
