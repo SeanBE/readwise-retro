@@ -9,12 +9,12 @@ Create a `.env` file with your [Readwise access token](https://readwise.io/acces
 
 ```shell
 echo "READWISE_TOKEN=<your token>" > .env
-make deploy   # build the image and (re)start the container
+just deploy   # build the image and (re)start the container
 ```
 
-Then open http://localhost:3210. The container restarts automatically unless you stop it. Other targets: `make logs`, `make status`, `make stop`, `make help`.
+Then open http://localhost:3210. The container restarts automatically unless you stop it. Needs [just](https://just.systems) and Docker. Other recipes: `just logs`, `just status`, `just stop`; `just` lists them all.
 
-<details><summary>Without make</summary>
+<details><summary>Without just</summary>
 
 ```shell
 docker build -t readwise-retro .
@@ -42,7 +42,7 @@ clicking around never archives anything in your real inbox. Needs [just](https:/
 [uv](https://docs.astral.sh/uv/) and Node.
 
 ```shell
-just setup                    # once per clone: check commit subjects with a git hook
+just setup                    # after cloning or pulling: git hook, frontend packages, Python tools; safe to rerun
 just dev                      # fake Readwise + API + Vite; prints the URL (default :5173)
 just dev scenario=library     # varied, realistic articles
 just dev scenario=rate-limit  # or: empty, html-500, unauthorized, archive-404, archive-500, timeout, malformed-items

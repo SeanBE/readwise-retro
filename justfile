@@ -1,4 +1,4 @@
-# Dev and CI tasks. Deploying the container is in the Makefile.
+# Every task for this repo: setup, dev, CI checks and deploying the container. `just` lists them.
 
 # Ports default to 8080 (api), 5173 (vite), 8765 (fake); a busy default is swapped for a free
 # port. Set one explicitly to require it: just api_port=8180 dev scenario=ok
@@ -7,41 +7,84 @@ vite_port := ""
 fake_port := ""
 python := "3.14"
 
+# Deploy settings: just deploy_port=4000 deploy
+image := "readwise-retro"
+container := "readwise-retro"
+deploy_port := "3210"
+env_file := ".env"
+
+# List the recipes
+default:
+    @just --list --unsorted
+
+# Safe to rerun, e.g. after every pull: git hooks, frontend packages, Python and its tools
+[group('setup')]
+setup: _node_modules
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for tool in uv npm; do
+        command -v $tool >/dev/null || { echo "$tool not found; see README" >&2; exit 1; }
+    done
+    # The hooks setting is shared by all worktrees of this clone.
+    git config core.hooksPath .githooks
+    # Download Python and the tools the recipes use into uv's cache, so the first run is quick.
+    uvx --python {{python}} --with-requirements requirements-dev.txt pytest --version >/dev/null
+    uv run --no-project --python {{python}} --with-requirements requirements.txt python -c '' >/dev/null
+    uvx ruff --version >/dev/null
+    echo "==> setup done: hooks on, frontend packages match package-lock.json, Python tools cached"
+
+# Reinstall the frontend packages from package-lock.json, even if they look current
+[group('setup')]
+install:
+    cd frontend && npm ci && cp package-lock.json node_modules/.installed-package-lock.json
+
+# Recipes that need the frontend packages depend on this: it installs them when they're
+# missing or were installed from a different package-lock.json (e.g. before a pull).
+_node_modules:
+    @cmp -s frontend/package-lock.json frontend/node_modules/.installed-package-lock.json || just install
+
 # Run every check CI runs
+[group('check')]
 check: lint typecheck test test-frontend build
 
-# Once per clone: turn on the git hooks (the setting is shared by all its worktrees)
-setup:
-    git config core.hooksPath .githooks
-
+# Python tests (pytest); extra args are passed on
+[group('check')]
 test *args:
     uvx --python {{python}} --with-requirements requirements-dev.txt pytest {{args}}
 
+# Frontend tests (vitest)
+[group('check')]
 test-frontend: _node_modules
     cd frontend && npm test
 
+# Ruff, ESLint and Prettier, without changing files
+[group('check')]
 lint: _node_modules
     uvx ruff check .
     uvx ruff format --check .
     cd frontend && npm run lint
 
+# TypeScript
+[group('check')]
 typecheck: _node_modules
     cd frontend && npm run typecheck
 
+# Vite build of the frontend
+[group('check')]
 build: _node_modules
     cd frontend && npx vite build
 
 # Fix what the formatters can fix
+[group('check')]
 fmt: _node_modules
     uvx ruff check --fix .
     uvx ruff format .
     cd frontend && npm run format
 
-_node_modules:
-    @[ -d frontend/node_modules ] || (cd frontend && npm ci)
-
-# Fake Readwise + api.py + Vite. Scenarios: ok, empty, html-500, rate-limit, unauthorized,
-# archive-404, archive-500, timeout, malformed-items, library. `just dev rate-limit` or `just dev scenario=rate-limit`.
+# Scenarios: ok, empty, html-500, rate-limit, unauthorized, archive-404, archive-500, timeout,
+# malformed-items, library. `just dev rate-limit` or `just dev scenario=rate-limit`.
+[doc('Fake Readwise + api.py + Vite; prints the UI URL')]
+[group('dev')]
 dev scenario="ok": _node_modules
     #!/usr/bin/env bash
     set -euo pipefail
@@ -63,6 +106,7 @@ dev scenario="ok": _node_modules
     cd frontend && API_PORT=$api npx vite --host 127.0.0.1 --port $vite --strictPort
 
 # Fake Readwise + api.py only (never the real Readwise or token)
+[group('dev')]
 api scenario="ok":
     #!/usr/bin/env bash
     set -euo pipefail
@@ -83,6 +127,8 @@ api scenario="ok":
 
 # Drive a scenario in headless Chromium; saves artifacts/<scenario>/{screenshot.png,api.json}.
 # --no-browser only checks that the dev loop starts, answers and stops (CI runs that).
+[doc('Click the first article in headless Chromium; saves artifacts/<scenario>/')]
+[group('dev')]
 evidence scenario="ok" *flags: _node_modules
     #!/usr/bin/env bash
     set -euo pipefail
@@ -90,3 +136,34 @@ evidence scenario="ok" *flags: _node_modules
     cd frontend
     [[ " {{flags}} " == *" --no-browser "* ]] || npx playwright install --only-shell chromium
     exec node evidence.js "$scenario" {{flags}}
+
+# Build the Docker image
+[group('deploy')]
+build-image:
+    docker build -t {{image}} .
+
+# Start the container on 127.0.0.1:deploy_port (restarts automatically unless stopped)
+[group('deploy')]
+run:
+    @test -f {{env_file}} || { echo "{{env_file}} not found; create it with READWISE_TOKEN=..." >&2; exit 1; }
+    docker run -d --name {{container}} --restart unless-stopped \
+        -p 127.0.0.1:{{deploy_port}}:8080 --env-file {{env_file}} {{image}}
+
+# Stop and remove the container
+[group('deploy')]
+stop:
+    -@docker rm -f {{container}} 2>/dev/null
+
+# Rebuild the image and replace the running container
+[group('deploy')]
+deploy: build-image stop run
+
+# Follow the container's logs
+[group('deploy')]
+logs:
+    docker logs -f {{container}}
+
+# Show the container's status and health
+[group('deploy')]
+status:
+    @docker ps -a --filter name=^{{container}}$ --format '{{{{.Names}}  {{{{.Status}}  {{{{.Ports}}'
