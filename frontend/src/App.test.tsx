@@ -79,6 +79,15 @@ function fakeApi(
 
 const press = (key: string) =>
   act(() => void fireEvent.keyDown(window, { key }));
+/** Press a key and hold it until it has repeated twice. */
+const hold = (key: string, target: Element | Window = window) =>
+  [false, true, true].map((repeat) => {
+    let notCancelled = true;
+    act(() => {
+      notCancelled = fireEvent.keyDown(target, { key, repeat });
+    });
+    return notCancelled;
+  });
 const selectedRow = () =>
   document.querySelector('li[aria-current="true"]') as HTMLElement;
 const rowTitles = () =>
@@ -177,6 +186,52 @@ describe("App", () => {
       );
     },
   );
+
+  it.each(["o", "Enter", "e"])(
+    "archives only one article while %s is held",
+    async (key) => {
+      const api = await renderInbox();
+
+      hold(key);
+      expect(rowTitles()).toEqual(["Middle article", "Oldest article"]);
+      expect(openInNewTab).toHaveBeenCalledTimes(key === "e" ? 0 : 1);
+      await waitFor(() => expect(api.moves()).toHaveLength(1));
+    },
+  );
+
+  it("undoes once while u is held, and keeps help open while ? is held", async () => {
+    await renderInbox();
+
+    press("e");
+    press("e");
+    hold("u");
+    expect(rowTitles()).toHaveLength(2);
+    hold("?");
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("refreshes once while r is held", async () => {
+    await renderInbox();
+    const before = vi.mocked(fetch).mock.calls.length;
+
+    hold("r");
+    await waitFor(() => expect(screen.queryByText(/refreshing/)).toBeNull());
+    expect(vi.mocked(fetch).mock.calls.length - before).toBe(1);
+  });
+
+  it("keeps moving the selection while j is held", async () => {
+    await renderInbox();
+
+    hold("j");
+    expect(selectedRow().textContent).toContain("Oldest article");
+  });
+
+  it("lets ↵ press a focused button once, not again while held", async () => {
+    await renderInbox();
+
+    const button = screen.getByRole("button", { name: /archive/ });
+    expect(hold("Enter", button)).toEqual([true, false, false]);
+  });
 
   it.each([{}, { metaKey: true }])(
     "a click on a title (%o) is left to the browser and archives it",

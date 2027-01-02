@@ -2,6 +2,10 @@
 
 ## 2027-01-02
 
+### Held keys
+
+- Holding a key no longer repeats its action: `o`, `↵` and `e` archive one article per press, and `r` refreshes once. Only `j`/`k` and the arrow keys repeat.
+
 ### One task runner
 
 - The Makefile is gone: deploying is `just deploy`, and `just logs`, `just status`, `just stop` and `just build-image` replace the other make targets. There's no separate `run`: `just deploy` is safe to rerun. Running `just` lists every recipe.
