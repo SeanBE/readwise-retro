@@ -142,21 +142,21 @@ evidence scenario="ok" *flags: _node_modules
 build-image:
     docker build -t {{image}} .
 
-# Start the container on 127.0.0.1:deploy_port (restarts automatically unless stopped)
-[group('deploy')]
-run:
-    @test -f {{env_file}} || { echo "{{env_file}} not found; create it with READWISE_TOKEN=..." >&2; exit 1; }
-    docker run -d --name {{container}} --restart unless-stopped \
-        -p 127.0.0.1:{{deploy_port}}:8080 --env-file {{env_file}} {{image}}
-
 # Stop and remove the container
 [group('deploy')]
 stop:
     -@docker rm -f {{container}} 2>/dev/null
 
-# Rebuild the image and replace the running container
+# The container restarts automatically unless stopped.
+[doc('Build the image from the current code and (re)start the container; safe to rerun')]
 [group('deploy')]
-deploy: build-image stop run
+deploy: _env_file build-image stop
+    docker run -d --name {{container}} --restart unless-stopped \
+        -p 127.0.0.1:{{deploy_port}}:8080 --env-file {{env_file}} {{image}}
+
+# Checked first, so a missing token never leaves you with the old container stopped
+_env_file:
+    @test -f {{env_file}} || { echo "{{env_file}} not found; create it with READWISE_TOKEN=..." >&2; exit 1; }
 
 # Follow the container's logs
 [group('deploy')]
