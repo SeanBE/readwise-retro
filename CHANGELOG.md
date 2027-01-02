@@ -5,6 +5,7 @@
 ### One task runner
 
 - The Makefile is gone: deploying is `just deploy`, and `just logs`, `just status`, `just stop` and `just build-image` replace the other make targets. There's no separate `run`: `just deploy` is safe to rerun. Running `just` lists every recipe.
+- Agent instructions moved from `CLAUDE.md` to `AGENTS.md`, so any coding agent picks them up; `CLAUDE.md` imports it.
 - `just setup` is safe to rerun after every pull: besides the git hook it installs the frontend packages when `package-lock.json` changed and caches Python and its tools. Before, packages installed before a pull were kept and silently used.
 
 ## 2026-12-30
@@ -18,7 +19,7 @@
 - Each article shows its site, reading time, age, author and reading progress; the selected one also shows its summary. The status bar shows the item count, total reading time, and when only the first 100 of a larger list are shown.
 - An "inbox zero" screen replaces the bare "No more articles." message, and a failed refresh no longer hides the list.
 - API: `GET /api/articles` returns the extra fields and a total count; `PATCH /api/articles/<id>` with `{"location": "archive"}` archives and `"new"` restores, which is how undo works.
-- The API listens on 127.0.0.1 unless `HOST` says otherwise, so `python api.py` is no longer reachable from the network. The Docker image sets `HOST=0.0.0.0` inside the container; `make run` still publishes it on 127.0.0.1 only.
+- The API listens on 127.0.0.1 unless `HOST` says otherwise, so `python api.py` is no longer reachable from the network. The Docker image sets `HOST=0.0.0.0` inside the container; `just deploy` still publishes it on 127.0.0.1 only.
 - Replaced the outdated Pocket screenshot.
 
 ## 2026-12-06
